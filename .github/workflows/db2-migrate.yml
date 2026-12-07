@@ -36,9 +36,26 @@ jobs:
           java-version: "25"
           cache: maven
 
+      - name: Build Db2 truststore
+        env:
+          DB2_CA_CERT: ${{ secrets.DB2_CA_CERT }}
+          DB2_URL: ${{ vars.DB2_URL }}
+        run: |
+          if [ -z "$DB2_CA_CERT" ]; then
+            echo "::error::DB2_CA_CERT secret is empty or missing"
+            exit 1
+          fi
+          printf '%s\n' "$DB2_CA_CERT" > "$RUNNER_TEMP/db2-ca.crt"
+          keytool -importcert -noprompt -alias db2-cert \
+            -file "$RUNNER_TEMP/db2-ca.crt" \
+            -keystore "$RUNNER_TEMP/db2cloud.jks" \
+            -storetype PKCS12 -storepass changeit
+          # Append truststore settings to the URL for the Flyway step
+          echo "FLYWAY_URL=${DB2_URL%;};sslTrustStoreLocation=${RUNNER_TEMP}/db2cloud.jks;sslTrustStorePassword=changeit;" >> "$GITHUB_ENV"
+
       - name: Run Flyway ${{ inputs.goal }}
         run: mvn -B flyway:${{ inputs.goal }}
         env:
-          FLYWAY_URL: ${{ vars.DB2_URL }}
+          # FLYWAY_URL comes from the previous step (via GITHUB_ENV)
           FLYWAY_USER: ${{ vars.DB2_USER }}
           FLYWAY_PASSWORD: ${{ secrets.DB2_PASSWORD }}
