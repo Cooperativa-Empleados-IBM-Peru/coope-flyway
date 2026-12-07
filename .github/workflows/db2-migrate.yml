@@ -39,6 +39,6 @@ jobs:
       - name: Run Flyway ${{ inputs.goal }}
         run: mvn -B flyway:${{ inputs.goal }}
         env:
-          FLYWAY_URL: ${{ secrets.DB2_URL }}
-          FLYWAY_USER: ${{ secrets.DB2_USER }}
+          FLYWAY_URL: ${{ vars.DB2_URL }}
+          FLYWAY_USER: ${{ vars.DB2_USER }}
           FLYWAY_PASSWORD: ${{ secrets.DB2_PASSWORD }}
