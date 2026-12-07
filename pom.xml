@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="
+           http://maven.apache.org/POM/4.0.0
+           https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example</groupId>
+    <artifactId>db2-migrations</artifactId>
+    <version>1.0.0</version>
+
+    <properties>
+        <flyway.version>13.13.0</flyway.version>
+        <db2.jcc.version>12.1.5.0</db2.jcc.version>
+    </properties>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.flywaydb</groupId>
+                <artifactId>flyway-maven-plugin</artifactId>
+                <version>${flyway.version}</version>
+
+                <configuration>
+                    <url>${env.FLYWAY_URL}</url>
+                    <user>${env.FLYWAY_USER}</user>
+                    <password>${env.FLYWAY_PASSWORD}</password>
+                    <driver>com.ibm.db2.jcc.DB2Driver</driver>
+
+                    <locations>
+                        <location>filesystem:${project.basedir}/sql</location>
+                    </locations>
+                </configuration>
+
+                <dependencies>
+                    <!-- Flyway's Db2 database support -->
+                    <dependency>
+                        <groupId>org.flywaydb</groupId>
+                        <artifactId>flyway-database-db2</artifactId>
+                        <version>${flyway.version}</version>
+                    </dependency>
+
+                    <!-- IBM Db2 JDBC driver -->
+                    <dependency>
+                        <groupId>com.ibm.db2</groupId>
+                        <artifactId>jcc</artifactId>
+                        <version>${db2.jcc.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+        </plugins>
+    </build>
+</project>

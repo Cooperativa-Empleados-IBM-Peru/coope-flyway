@@ -1,0 +1,44 @@
+name: Migrate Db2
+
+# Manual only. Never triggered by push/PR/schedule.
+on:
+  workflow_dispatch:
+    inputs:
+      goal:
+        description: Flyway goal to run
+        type: choice
+        options: [info, validate, migrate]
+        default: info
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db2-migrate
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    # Only run when dispatched from main
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
+      - name: Run Flyway ${{ inputs.goal }}
+        run: mvn -B flyway:${{ inputs.goal }}
+        env:
+          FLYWAY_URL: ${{ secrets.DB2_URL }}
+          FLYWAY_USER: ${{ secrets.DB2_USER }}
+          FLYWAY_PASSWORD: ${{ secrets.DB2_PASSWORD }}
