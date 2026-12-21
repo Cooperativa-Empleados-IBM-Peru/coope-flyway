@@ -1,0 +1,85 @@
+-- Migration V23: COOPESOCIOSTEMPPERSONAL gets EMAILEMPLEADO2, UPDATESOCIOSPERSONAL updates it
+--
+-- V16 dropped NOMBC2 from the staging table (COOPESOCIOSTEMPPERSONAL, filled by the external loader
+-- from datsoc.txt) and from COOPESOCIOS (e-mail kept as EMAILEMPLEADO2 since V15). The loader still
+-- has to send that e-mail, so the staging table gets the same column as COOPESOCIOS:
+-- EMAILEMPLEADO2 VARCHAR(70).
+--
+-- UPDATESOCIOSPERSONAL (V16) is recreated with the new column. Rules for EMAILEMPLEADO2 (they match
+-- the unique index idxEmails2 and the triggers added in V21, so the UPDATE never fails because of an e-mail):
+--   * staging value NULL / blank                         -> keep the current value
+--   * staging value = the socio's own EMAILEMPLEADO      -> keep the current value (V21 trigger would
+--                                                           set it to NULL and lose a different e-mail)
+--   * staging value already used by ANOTHER socio        -> keep the current value (that row's e-mail
+--     (as EMAILEMPLEADO or EMAILEMPLEADO2)                  is skipped, the other columns are updated).
+--                                                           The loader already rejects and logs those rows;
+--                                                           this is the safety net for other callers.
+--   * otherwise                                          -> LOWER(TRIM(staging value))
+-- The rest of the procedure is the same as V16.
+
+ALTER TABLE COOPESOCIOSTEMPPERSONAL ADD COLUMN EMAILEMPLEADO2 VARCHAR(70);
+
+-- Validation: the column exists with the same type as COOPESOCIOS.EMAILEMPLEADO2
+--#SET TERMINATOR @
+BEGIN
+  IF (SELECT COUNT(*) FROM SYSCAT.COLUMNS
+      WHERE TABNAME = 'COOPESOCIOSTEMPPERSONAL'
+        AND TABSCHEMA = CURRENT SCHEMA
+        AND COLNAME = 'EMAILEMPLEADO2'
+        AND TYPENAME = 'VARCHAR' AND LENGTH = 70) <> 1 THEN
+    SIGNAL SQLSTATE '75008'
+      SET MESSAGE_TEXT = 'COOPESOCIOSTEMPPERSONAL: EMAILEMPLEADO2 must be VARCHAR(70)';
+  END IF;
+END@
+--#SET TERMINATOR ;
+
+--#SET TERMINATOR @
+DROP PROCEDURE UPDATESOCIOSPERSONAL@
+
+CREATE PROCEDURE UPDATESOCIOSPERSONAL()
+LANGUAGE SQL
+P1:
+  BEGIN
+    COMMIT;
+    UPDATE COOPESOCIOS c
+    SET (TIPODOCID, DOCIDNRO, APELLIDOPAT, APELLIDOMAT, NOMBRES, DIRECCION, DISTRITO, PROVINCIA, DEPARTAMENTO, UBICACION, EMAILEMPLEADO2, CELULAR, NACIONALIDAD, CIUDAD, NOMBRECONYUGE, DNICONYUGE, ESTADOCIVIL, CARGAFAMILIAR, PROFESION, NHIJOS, FECMODIFICACION) =
+        (SELECT
+            CASE WHEN t.TIPODOCID IS NOT NULL AND t.TIPODOCID <> '' THEN t.TIPODOCID ELSE c.TIPODOCID END,
+            CASE WHEN t.DOCIDNRO IS NOT NULL AND t.DOCIDNRO <> '' THEN t.DOCIDNRO ELSE c.DOCIDNRO END,
+            CASE WHEN t.APELLIDOPAT IS NOT NULL AND t.APELLIDOPAT <> '' THEN t.APELLIDOPAT ELSE c.APELLIDOPAT END,
+            CASE WHEN t.APELLIDOMAT IS NOT NULL AND t.APELLIDOMAT <> '' THEN t.APELLIDOMAT ELSE c.APELLIDOMAT END,
+            CASE WHEN t.NOMBRES IS NOT NULL AND t.NOMBRES <> '' THEN t.NOMBRES ELSE c.NOMBRES END,
+            CASE WHEN t.DIRECCION IS NOT NULL AND t.DIRECCION <> '' THEN t.DIRECCION ELSE c.DIRECCION END,
+            CASE WHEN t.DISTRITO IS NOT NULL AND t.DISTRITO <> '' THEN t.DISTRITO ELSE c.DISTRITO END,
+            CASE WHEN t.PROVINCIA IS NOT NULL AND t.PROVINCIA <> '' THEN t.PROVINCIA ELSE c.PROVINCIA END,
+            CASE WHEN t.DEPARTAMENTO IS NOT NULL AND t.DEPARTAMENTO <> '' THEN t.DEPARTAMENTO ELSE c.DEPARTAMENTO END,
+            CASE WHEN t.UBICACION IS NOT NULL AND t.UBICACION <> '' THEN t.UBICACION ELSE c.UBICACION END,
+            CASE
+              WHEN t.EMAILEMPLEADO2 IS NULL OR TRIM(t.EMAILEMPLEADO2) = '' THEN c.EMAILEMPLEADO2
+              WHEN LOWER(TRIM(t.EMAILEMPLEADO2)) = c.EMAILEMPLEADO THEN c.EMAILEMPLEADO2
+              WHEN EXISTS (SELECT 1 FROM COOPESOCIOS o
+                           WHERE o.CODEMPLEADO <> c.CODEMPLEADO
+                             AND (o.EMAILEMPLEADO = LOWER(TRIM(t.EMAILEMPLEADO2))
+                                  OR o.EMAILEMPLEADO2 = LOWER(TRIM(t.EMAILEMPLEADO2)))) THEN c.EMAILEMPLEADO2
+              ELSE LOWER(TRIM(t.EMAILEMPLEADO2))
+            END,
+            CASE WHEN t.CELULAR IS NOT NULL AND t.CELULAR <> '' THEN t.CELULAR ELSE c.CELULAR END,
+            CASE WHEN t.NACIONALIDAD IS NOT NULL AND t.NACIONALIDAD <> '' THEN t.NACIONALIDAD ELSE c.NACIONALIDAD END,
+            CASE WHEN t.CIUDAD IS NOT NULL AND t.CIUDAD <> '' THEN t.CIUDAD ELSE c.CIUDAD END,
+            CASE WHEN t.NOMBRECONYUGE IS NOT NULL AND t.NOMBRECONYUGE <> '' THEN t.NOMBRECONYUGE ELSE c.NOMBRECONYUGE END,
+            CASE WHEN t.DNICONYUGE  IS NOT NULL AND t.DNICONYUGE  <> '' THEN t.DNICONYUGE  ELSE c.DNICONYUGE END,
+            CASE WHEN t.ESTADOCIVIL IS NOT NULL AND t.ESTADOCIVIL <> '' THEN t.ESTADOCIVIL ELSE c.ESTADOCIVIL END,
+            COALESCE(t.CARGAFAMILIAR, c.CARGAFAMILIAR),
+            CASE WHEN t.PROFESION IS NOT NULL AND t.PROFESION <> '' THEN t.PROFESION ELSE c.PROFESION END,
+            COALESCE(t.NHIJOS, c.NHIJOS),
+            CURRENT_TIMESTAMP
+         FROM COOPESOCIOSTEMPPERSONAL t
+         WHERE t.CODEMPLEADO = c.CODEMPLEADO)
+    WHERE EXISTS (
+        SELECT 1
+        FROM COOPESOCIOSTEMPPERSONAL t
+        WHERE t.CODEMPLEADO = c.CODEMPLEADO
+    );
+    COMMIT;
+  END P1@
+--#SET TERMINATOR ;
